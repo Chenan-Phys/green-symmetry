@@ -14,7 +14,9 @@ from `common_defs.h`. The archive orders its legs so the transfer for
 because the reader verifies the recorded lattice translations and reciprocal
 wraps exactly. The solver's scaled floating-point mesh is checked against the
 archive using the existing momentum comparison. Once the archive transfer
-indices have been validated, reconstruction looks them up directly.
+indices have been validated, reconstruction looks them up directly. Affine
+translation denominators can reflect an arbitrary shifted origin. The reader
+checks that the integer composition fits in its arithmetic.
 
 Metadata and factor buffers use GREEN tensors and its row-major matrix types.
 `green::h5pp::archive` owns the HDF5 files and datasets. Low-level HDF5 calls

@@ -344,17 +344,28 @@ namespace green::symmetry {
         if (!transfers.insert(wrapped_q[q]).second) invalid("duplicate q points");
       }
 
-      integer td = 1;
       std::vector<std::array<integer, 9>> reciprocal_rotations;
       reciprocal_rotations.reserve(nops);
+      integer largest_translation_sum = 1;
       for (std::size_t op = 0; op < nops; ++op) {
         reciprocal_rotations.push_back(reciprocal(op));
         for (std::size_t axis = 0; axis < 3; ++axis) {
+          const integer terms = 1 + std::abs(rotations(op, axis, 0)) + std::abs(rotations(op, axis, 1)) +
+                                std::abs(rotations(op, axis, 2));
+          largest_translation_sum = std::max(largest_translation_sum, terms);
+        }
+      }
+      // The fractional origin can lead to large reduced denominators. Bound
+      // the common denominator by the range needed for the integer affine sum.
+      const integer max_denominator = std::numeric_limits<integer>::max() / largest_translation_sum;
+      integer td = 1;
+      for (std::size_t op = 0; op < nops; ++op) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
           const auto d = translation_denominators(op, axis);
           const auto v = translations(op, axis);
-          if (d <= 0 || d > 96 || v < 0 || v >= d || std::gcd(v, d) != 1) invalid("noncanonical affine translation");
+          if (d <= 0 || v < 0 || v >= d || std::gcd(v, d) != 1) invalid("noncanonical affine translation");
           const auto reduced = td / std::gcd(td, d);
-          if (reduced > lattice_bound / d) invalid("translation common denominator overflow");
+          if (reduced > max_denominator / d) invalid("translation common denominator overflow");
           td = reduced * d;
         }
       }

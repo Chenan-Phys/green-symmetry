@@ -8,6 +8,7 @@
 #include <green/symmetry/integral_pair_map.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include <array>
 #include <chrono>
@@ -73,7 +74,8 @@ namespace {
       meta["sg/q_mesh"] << mesh;
 
       itensor<3> rotations(2, 3, 3);
-      itensor<2> translations(2, 3), translation_denominators(2, 3), multiplication(2, 2);
+      itensor<2> translations(2, 3), multiplication(2, 2);
+      green::ndarray::ndarray<std::int64_t, 2> translation_denominators(2, 3);
       itensor<3> carries(2, 2, 3);
       std::fill_n(rotations.data(), rotations.size(), 0);
       std::fill_n(translations.data(), translations.size(), 0);
@@ -83,6 +85,11 @@ namespace {
         rotations(0, axis, axis) = 1;
         rotations(1, axis, axis) = -1;
       }
+      // An inversion about a shifted origin squares exactly to the identity.
+      translations(1, 0) = 1;
+      translation_denominators(1, 0) = 500;
+      translations(1, 1) = 1;
+      translation_denominators(1, 1) = 1000000000000LL;
       for (std::size_t a = 0; a < 2; ++a)
         for (std::size_t b = 0; b < 2; ++b) multiplication(a, b) = a ^ b;
       meta["sg/rotations"] << rotations;
@@ -203,6 +210,10 @@ TEST_CASE("Space-group archive reconstructs dense auxiliary slices in default CI
   CHECK(map->cache_peak_bytes() <= options.cache_bytes);
   CHECK_THROWS_AS(map->reconstruct(0, 2, chunk.data() + 2, chunk.data() + 3, 0, 1), symmetry_incorrect_input_error);
   CHECK(chunk == source);
+
+  const integral_pair_map no_cache(files.path(), "fixture", "hf", 0);
+  no_cache.reconstruct(0, 0, chunk.data(), full.data());
+  CHECK(no_cache.statistics().metric_read_bytes == 4 * sizeof(complex));
 }
 
 TEST_CASE("Space-group archive rejects invalid actions and versions", "[integral-archive]") {
