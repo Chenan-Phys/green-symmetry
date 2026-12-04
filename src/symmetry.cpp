@@ -25,7 +25,7 @@ namespace green::symmetry {
       dtensor<1> ki = kmesh(i);
       for (int j = 0; j < nk; ++j) {
         dtensor<1> kj = kmesh(j);
-        auto       kq = details::wrap(ki - kj);
+        auto       kq = details::momentum_transfer(ki, kj);
         int        q  = details::find_pos(kq, qmesh);
         _k2_from_k1q(i, q) = j;
         _k1_from_k2q(j, q) = i;

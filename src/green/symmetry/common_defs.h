@@ -8,6 +8,8 @@
 
 #include <Eigen/Dense>
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <iostream>
 
 namespace green::symmetry {
@@ -51,6 +53,12 @@ namespace green::symmetry {
   using CMMatrixXd  = Eigen::Map<const Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>>;
 
   namespace details {
+    inline bool same_kpoint(const dtensor<1>& a, const dtensor<1>& b, double tolerance = K_POINT_EQ_TOL) {
+      for (size_t j = 0; j < a.shape()[0]; ++j)
+        if (!(std::abs(a(j) - b(j)) < tolerance)) return false;
+      return true;
+    }
+
     /**
      * Find index of k-point `k` in reciprocal grid `kmesh`
      *
@@ -60,13 +68,7 @@ namespace green::symmetry {
      */
     inline int find_pos(const dtensor<1>& k, const dtensor<2>& kmesh) {
       for (size_t i = 0; i < kmesh.shape()[0]; ++i) {
-        bool found = true;
-        for (size_t j = 0; j < k.shape()[0]; ++j) {
-          found &= std::abs(k(j) - kmesh(i, j)) < K_POINT_EQ_TOL;
-        }
-        if (found) {
-          return i;
-        }
+        if (same_kpoint(k, kmesh(i))) return i;
       }
       throw std::logic_error("K point (" + std::to_string(k(0)) + ", " + std::to_string(k(1)) + ", " + std::to_string(k(2)) +
                              ") has not been found in the mesh.");
@@ -96,6 +98,34 @@ namespace green::symmetry {
       }
       return kk;
     };
+
+    using rational_kpoint = std::array<std::int64_t, 3>;
+
+    /** Integer part of a lattice coordinate with a positive denominator. */
+    inline std::int64_t floor_divide(std::int64_t numerator, std::int64_t denominator) {
+      return numerator / denominator - (numerator % denominator < 0);
+    }
+
+    /** Wrap an exact reciprocal coordinate with a positive denominator. */
+    inline std::int64_t wrap(std::int64_t numerator, std::int64_t denominator) {
+      const auto remainder = numerator % denominator;
+      return remainder < 0 ? remainder + denominator : remainder;
+    }
+
+    /** Wrap exact reciprocal coordinates with a common positive denominator. */
+    inline rational_kpoint wrap(rational_kpoint numerators, std::int64_t denominator) {
+      for (auto& value : numerators) value = wrap(value, denominator);
+      return numerators;
+    }
+
+    /** Return the wrapped momentum transfer from k2 to k1. */
+    inline dtensor<1> momentum_transfer(const dtensor<1>& k1, const dtensor<1>& k2) { return wrap(k1 - k2); }
+
+    /** Return the same transfer for lattice coordinates with a common denominator. */
+    inline rational_kpoint momentum_transfer(rational_kpoint k1, const rational_kpoint& k2, std::int64_t denominator) {
+      for (std::size_t axis = 0; axis < k1.size(); ++axis) k1[axis] -= k2[axis];
+      return wrap(k1, denominator);
+    }
   }  // namespace details
 
   /**

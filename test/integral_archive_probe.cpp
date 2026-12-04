@@ -2,14 +2,14 @@
 #include <green/symmetry/integral_pair_map.h>
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
 int main(int argc, char** argv) {
   try {
     if (argc < 4)
-      throw std::runtime_error("usage: integral_archive_probe SG_DIRECTORY EXPECTED_PACKED_H5 INPUT_H5 [CACHE_BYTES]");
-    green::h5pp::archive meta(std::string(argv[1]) + "/meta.h5", "r");
+      throw std::runtime_error("usage: integral_archive_probe SG_DIRECTORY EXPECTED_PACKED_H5 INPUT_H5 [CACHE_BYTES] [SET_KIND]");
     green::h5pp::archive input(argv[3], "r");
     std::string          fingerprint;
     input["integral_symmetry/input_fingerprint"] >> fingerprint;
@@ -39,20 +39,22 @@ int main(int argc, char** argv) {
         auto before = chunk;
         auto source = chunk.data() + (position - start) * size;
         map.reconstruct(i, j, source, output.data());
-        if (chunk != before) throw std::runtime_error("source representative buffer changed");
         map.reconstruct(i, j, source, slice.data(), offset, count);
+        if (chunk != before) throw std::runtime_error("source representative buffer changed");
         for (std::size_t index = 0; index < size; ++index) {
           auto   expected_value = ref[(i * map.nk() + j) * size + index];
           double error          = std::abs(output[index] - expected_value);
           maximum               = std::max(maximum, error);
           squared += error * error;
           norm += std::norm(expected_value);
-          if (error > 1e-10 + 1e-10 * std::abs(expected_value))
+          if (!std::isfinite(error) || error > 1e-10 + 1e-10 * std::abs(expected_value))
             throw std::runtime_error("requested pair differs from direct physical reference");
         }
-        for (std::size_t index = 0; index < slice.size(); ++index)
-          if (std::abs(slice[index] - output[offset * map.nao() * map.nao() + index]) > 1e-12)
+        for (std::size_t index = 0; index < slice.size(); ++index) {
+          const double error = std::abs(slice[index] - output[offset * map.nao() * map.nao() + index]);
+          if (!std::isfinite(error) || error > 1e-12)
             throw std::runtime_error("auxiliary slice lost source rows");
+        }
       }
     if (map.cache_bytes() > budget || map.cache_peak_bytes() > budget) throw std::runtime_error("dense cache exceeded budget");
     auto stats = map.statistics();
